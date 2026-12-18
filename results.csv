@@ -1,0 +1,4 @@
+timestamp,model,attempt,result,output
+2026-12-17T18:45:44.433756,qwen3.5:9b,1,PASS,"VCD info: dumpfile counter.vcd opened for output. | PASS - 27 checks, 0 errors | tb_counter.v:46: $finish called at 272000 (1ps)"
+2026-12-17T18:46:24.388000,qwen3.5:9b,0,FAIL,"VCD info: dumpfile counter.vcd opened for output. | MISMATCH at time 6000: expected 0, got 1 | MISMATCH at time 16000: expected 0, got 1 | MISMATCH at time 26000: expected 1, got 3 | MISMATCH at time 36000: expected 2, got 5 | MISMATCH at time 46000: expected 3, got 7 | MISMATCH at time 56000: expected 4, got 9"
+2026-12-17T18:48:30.968480,qwen3.5:9b,1,PASS,"VCD info: dumpfile counter.vcd opened for output. | PASS - 27 checks, 0 errors | tb_counter.v:46: $finish called at 272000 (1ps)"
