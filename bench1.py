@@ -25,6 +25,11 @@ PROBLEMS = {
     "shift_reg": ("shift_reg.v", "tb_shift_reg.v",
         "4-bit shift register. On each rising edge of clk, all bits move one position "
         "left (toward the MSB) and in becomes the new bit 0.\n{reset}"),
+    "seq101": ("seq101.v", "tb_seq101.v",
+        "Detects the bit pattern 1, 0, 1. Each rising edge of clk samples one bit from in. "
+        "Right after each rising edge, found is 1 if the last three sampled bits, oldest to "
+        "newest, were 1, 0, 1, and 0 otherwise. Overlapping matches count, so 1, 0, 1, 0, 1 "
+        "has two matches.\n{reset} Bits sampled before or during reset do not count."),
     "serial_rx": ("serial_rx.v", "tb_serial_rx.v",
         "4-bit serial receiver. While idle, if start is 1 on a rising edge of clk, a "
         "message begins. The next 4 rising edges each sample one bit from in, most "
