@@ -1,0 +1,15 @@
+Write a Verilog module with this exact interface:
+
+module serial_rx (
+  input  wire       clk,
+  input  wire       rst_n,
+  input  wire       start,
+  input  wire       in,
+  output reg  [3:0] data,
+  output wire       done
+);
+
+Behavior: 4-bit serial receiver. While idle, if start is 1 on a rising edge of clk, a message begins. The next 4 rising edges each sample one bit from in, most significant bit first. done is 0 until the 4th bit is sampled, goes to 1 right after that edge, stays 1 for exactly one clock cycle, then returns to 0 and the module is idle again. When done is 1, data holds the 4 received bits. data must not change after that until the next message, even if in changes.
+When rst_n is 0, the module resets to 0 on the next rising edge of clk (synchronous reset).
+
+Output only the Verilog code. Do not include a testbench.

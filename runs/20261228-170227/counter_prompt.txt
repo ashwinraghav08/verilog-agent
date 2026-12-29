@@ -1,0 +1,12 @@
+Write a Verilog module with this exact interface:
+
+module four_bit_counter (
+    input  wire clk,
+    input  wire rst,
+    output reg [3:0] q_out
+);
+
+Behavior: On each rising edge of clk, the output increments by 1, wrapping from 15 to 0.
+When rst is 1, the module resets to 0 on the next rising edge of clk (synchronous reset).
+
+Output only the Verilog code. Do not include a testbench.

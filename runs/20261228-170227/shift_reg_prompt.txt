@@ -1,0 +1,13 @@
+Write a Verilog module with this exact interface:
+
+module shift_reg (
+  input  wire       clk,
+  input  wire       rst_n,
+  input  wire       in,
+  output reg  [3:0] q
+);
+
+Behavior: 4-bit shift register. On each rising edge of clk, all bits move one position left (toward the MSB) and in becomes the new bit 0.
+When rst_n is 0, the module resets to 0 on the next rising edge of clk (synchronous reset).
+
+Output only the Verilog code. Do not include a testbench.

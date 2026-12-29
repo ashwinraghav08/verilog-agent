@@ -1,0 +1,13 @@
+Write a Verilog module with this exact interface:
+
+module seq101 (
+  input  wire clk,
+  input  wire rst_n,
+  input  wire in,
+  output wire found
+);
+
+Behavior: Detects the bit pattern 1, 0, 1. Each rising edge of clk samples one bit from in. Right after each rising edge, found is 1 if the last three sampled bits, oldest to newest, were 1, 0, 1, and 0 otherwise. Overlapping matches count, so 1, 0, 1, 0, 1 has two matches.
+When rst_n is 0, the module resets to 0 on the next rising edge of clk (synchronous reset). Bits sampled before or during reset do not count.
+
+Output only the Verilog code. Do not include a testbench.

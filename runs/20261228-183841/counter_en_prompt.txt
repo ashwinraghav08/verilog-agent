@@ -1,0 +1,13 @@
+Write a Verilog module with this exact interface:
+
+module counter_en (
+    input  wire clk,
+    input  wire rst,
+    input  wire en,
+    output reg  [3:0] q
+);
+
+Behavior: On each rising edge of clk, the output increments by 1 if en is 1 and holds its value if en is 0. It wraps from 15 to 0.
+When rst is 1, the module resets to 0 on the next rising edge of clk (synchronous reset). Reset has priority over en.
+
+Output only the Verilog code. Do not include a testbench.

@@ -1,0 +1,191 @@
+"""Benchmark a local LLM on several Verilog problems.
+
+For each problem and trial:
+  1. Attempt 1: ask the model with no hints.             -> pass@1
+  2. If it failed, continue from that same failure two ways:
+       feedback: show it the simulator output and ask for a fix
+       blind:    ask the original question again, no hints
+     Each gets attempts 2 and 3.                         -> pass within 3
+Comparing feedback with blind shows if the error messages actually help.
+"""
+import argparse, csv, datetime, pathlib, re, subprocess, sys, time
+import requests
+
+OLLAMA = "http://localhost:11434/api/chat"
+MAX_ATTEMPTS = 3
+RESULTS = pathlib.Path("bench_results.csv")
+
+# name: (known-good design, testbench, behavior)
+# The interface is copied from the known-good design. The model never sees its body.
+PROBLEMS = {
+    "counter": ("counter_good.v", "tb_counter.v",
+        "On each rising edge of clk, the output increments by 1, wrapping from 15 to 0.\n{reset}"),
+    "counter_en": ("counter_en.v", "tb_counter_en.v",
+        "On each rising edge of clk, the output increments by 1 if en is 1 and holds "
+        "its value if en is 0. It wraps from 15 to 0.\n{reset} Reset has priority over en."),
+    "shift_reg": ("shift_reg.v", "tb_shift_reg.v",
+        "4-bit shift register. On each rising edge of clk, all bits move one position "
+        "left (toward the MSB) and in becomes the new bit 0.\n{reset}"),
+    "serial_rx": ("serial_rx.v", "tb_serial_rx.v",
+        "4-bit serial receiver. While idle, if start is 1 on a rising edge of clk, a "
+        "message begins. The next 4 rising edges each sample one bit from in, most "
+        "significant bit first. done is 0 until the 4th bit is sampled, goes to 1 right "
+        "after that edge, stays 1 for exactly one clock cycle, then returns to 0 and the "
+        "module is idle again. When done is 1, data holds the 4 received bits. data must "
+        "not change after that until the next message, even if in changes.\n{reset}"),
+}
+
+PROMPT = """Write a Verilog module with this exact interface:
+
+{header}
+
+Behavior: {behavior}
+
+Output only the Verilog code. Do not include a testbench."""
+
+FIX = ("That failed. Simulator output:\n\n{out}\n\n"
+       "Fix the module. Keep the same interface. Output only Verilog code.")
+
+
+def build_prompt(design, behavior):
+    text = pathlib.Path(design).read_text()
+    m = re.search(r"^\s*module\b.*?\);", text, re.S | re.M)
+    if m is None:
+        sys.exit(f"Could not find the module header in {design}")
+    header = re.sub(r"\s*//[^\n]*", "", m.group(0)).strip()
+    r = re.search(r"\b(\w*(?:rst|reset)\w*)\b", header, re.I)
+    if r is None:
+        sys.exit(f"Could not find a reset port in {design}")
+    name = r.group(1)
+    level = 0 if name.lower().endswith("n") else 1
+    reset = (f"When {name} is {level}, the module resets to 0 on the next rising edge "
+             f"of clk (synchronous reset).")
+    return PROMPT.format(header=header, behavior=behavior.format(reset=reset))
+
+
+def simulate(design, testbench, out_file):
+    """Returns (kind, output). kind is PASS, COMPILE, WRONG or TIMEOUT."""
+    try:
+        c = subprocess.run(["iverilog", "-o", str(out_file), str(design), testbench],
+                           capture_output=True, text=True, timeout=30)
+        if c.returncode != 0:
+            return "COMPILE", "COMPILE ERROR:\n" + c.stderr.strip()
+        r = subprocess.run(["vvp", str(out_file)], capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        return "TIMEOUT", "TIMEOUT: simulation did not finish"
+    out = r.stdout.strip()
+    ok = "PASS" in out and "FAIL" not in out and "MISMATCH" not in out
+    return ("PASS" if ok else "WRONG"), out
+
+
+def shorten(out, first=10):
+    """The first mismatches matter most, so keep those plus the summary."""
+    lines = out.splitlines()
+    if len(lines) <= first + 3:
+        return out
+    return "\n".join(lines[:first] + ["..."] + lines[-2:])
+
+
+def ask(messages, args, seed):
+    body = {"model": args.model, "messages": messages, "stream": False,
+            "think": args.think,
+            "options": {"temperature": args.temp, "seed": seed,
+                        "num_ctx": 16384 if args.think else 8192,
+                        "num_predict": 10000 if args.think else 2048}}
+    try:
+        r = requests.post(OLLAMA, json=body, timeout=1800)
+    except requests.ConnectionError:
+        sys.exit("Can't reach Ollama. Open the Ollama app or run: ollama serve")
+    if r.status_code != 200:
+        sys.exit(f"Ollama error {r.status_code}: {r.text[:300]}")
+    return r.json()["message"]["content"]
+
+
+def extract_verilog(text):
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    blocks = [b for b in re.findall(r"```\w*\s*\n(.*?)```", text, re.S) if "module" in b]
+    return (blocks[-1] if blocks else text).strip()
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--model", default="qwen3.5:9b")
+    p.add_argument("--trials", type=int, default=5)
+    p.add_argument("--temp", type=float, default=0.6)
+    p.add_argument("--think", action="store_true", help="let the model reason first (slow)")
+    p.add_argument("--only", choices=PROBLEMS, help="run a single problem")
+    args = p.parse_args()
+    names = [args.only] if args.only else list(PROBLEMS)
+
+    run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    folder = pathlib.Path("runs") / run_id
+    folder.mkdir(parents=True)
+
+    # Before testing the model, make sure each testbench passes its known-good design.
+    prompts = {}
+    for name in names:
+        design, tb, behavior = PROBLEMS[name]
+        for f in (design, tb):
+            if not pathlib.Path(f).exists():
+                sys.exit(f"Missing file: {f}")
+        kind, out = simulate(design, tb, folder / "check.out")
+        if kind != "PASS":
+            sys.exit(f"{design} does not pass {tb}:\n{out[:600]}")
+        prompts[name] = build_prompt(design, behavior)
+        (folder / f"{name}_prompt.txt").write_text(prompts[name])
+    print("Known-good designs all pass. Starting.\n")
+
+    def attempt(name, trial, mode, n, messages):
+        start = time.time()
+        seed = trial * 100 + n + (50 if mode == "blind" else 0)
+        reply = ask(messages, args, seed)
+        secs = time.time() - start
+        path = folder / f"{name}_t{trial}_{mode}_{n}.v"
+        path.write_text(extract_verilog(reply) + "\n")
+        kind, out = simulate(path, PROBLEMS[name][1], folder / "dut.out")
+        print(f"  {name:11} trial {trial}  {mode:8} attempt {n}: {kind:8} {secs:5.0f}s", flush=True)
+        new = not RESULTS.exists()
+        with RESULTS.open("a", newline="") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(["run", "model", "think", "temp", "problem", "trial", "mode",
+                            "attempt", "result", "seconds", "file", "output"])
+            w.writerow([run_id, args.model, args.think, args.temp, name, trial, mode, n,
+                        kind, round(secs, 1), path, out[:300].replace("\n", " | ")])
+        return kind == "PASS", reply, out
+
+    score = {n: {"first": 0, "feedback": 0, "blind": 0} for n in names}
+    for name in names:
+        question = {"role": "user", "content": prompts[name]}
+        for trial in range(1, args.trials + 1):
+            ok, reply, out = attempt(name, trial, "first", 1, [question])
+            if ok:
+                for k in score[name]:
+                    score[name][k] += 1
+                continue
+            for mode in ("feedback", "blind"):
+                messages, last, last_out = [question], reply, out
+                for n in range(2, MAX_ATTEMPTS + 1):
+                    if mode == "feedback":
+                        messages = messages + [
+                            {"role": "assistant", "content": last},
+                            {"role": "user", "content": FIX.format(out=shorten(last_out))}]
+                    ok, last, last_out = attempt(name, trial, mode, n, messages)
+                    if ok:
+                        score[name][mode] += 1
+                        break
+
+    t = args.trials
+    print(f"\n{args.model}  think={args.think}  temp={args.temp}  trials={t}")
+    print(f"{'problem':12}{'pass@1':>10}{'3 + feedback':>15}{'3 blind':>10}")
+    for name in names:
+        s = score[name]
+        print(f"{name:12}{s['first']:>7}/{t:<2}{s['feedback']:>12}/{t:<2}{s['blind']:>7}/{t:<2}")
+    total = t * len(names)
+    pct = {k: 100 * sum(score[n][k] for n in names) / total for k in ("first", "feedback", "blind")}
+    print(f"{'ALL':12}{pct['first']:>9.0f}%{pct['feedback']:>14.0f}%{pct['blind']:>9.0f}%")
+    print(f"\nLog: {RESULTS}   Generated code: {folder}")
+
+
+if __name__ == "__main__":
+    main()
