@@ -14,8 +14,12 @@ module tb;
       checks = checks + 1;
       if (done !== exp_done || (check_data && data !== exp_data)) begin
         errors = errors + 1;
-        $display("MISMATCH at %0t: sent %b, expected done=%b, got data=%b done=%b",
-                 $time, exp_data, exp_done, data, done);
+        if (check_data)
+          $display("MISMATCH at %0t: expected done=%b data=%b, got done=%b data=%b",
+                   $time, exp_done, exp_data, done, data);
+        else
+          $display("MISMATCH at %0t: still receiving %b, expected done=%b, got done=%b",
+                   $time, exp_data, exp_done, done);
       end
     end
   endtask
