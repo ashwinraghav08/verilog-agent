@@ -1,0 +1,2 @@
+problem,sample,arm,attempt,result,prompt_tokens,output_tokens,seconds,seed,file,output
+seq101,1,fresh,1,PASS,197,927,41.8,1006559094,runs/20261229-160602/seq101_s1_fresh_1.v,"PASS - 122 checks, 0 errors | tb_seq101.v:35: $finish called at 1226000 (1ps)"
