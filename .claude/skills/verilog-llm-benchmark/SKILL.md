@@ -153,15 +153,17 @@ Pilot data only: `qwen3.5:9b`, thinking off, temperature 0.6, 5 trials.
 
 On seq101, feedback got stuck repeating a compile error (one trial of five ever compiled) while blind retries compiled in all five. Working theory: specific errors help, vague ones like `syntax error` can trap the model. Check `bench_results.csv` and `runs/*/summary.md` for anything newer.
 
+**`benchmark.py` pilot, run 20261230-174440** (n=5, temperature 0.8, old prompt that fixed `output wire`). Fresh tries passed 10/10 on the counters and 0/15 on shift_reg, seq101 and serial_rx. Of those 15 failures, feedback fixed 7, verilator 7 and code-only 5, which is within noise. 31 of 40 compile failures assigned a wire in `always`, partly invited by the prompt, so the prompt now allows `wire` or `reg`. Do not mix runs from before and after that change.
+
 **Scripts.** `benchmark.py` implements this protocol: fixed n fresh samples, then the feedback, code and blind arms. It saves settings, model digest, git commit, tokens and a summary in `runs/<id>/`, and can `--resume`. `bench1.py` is the older pilot script, kept as a record; to reproduce the pilot, check out commit `c3609d5`, since a testbench message changed later. It cannot measure pass@3. `agent.py` is the original one-problem demo.
 
 **Known gaps:**
 1. Testbenches do not catch async reset, although the prompts ask for sync reset.
-2. Only 5 problems, and too few of medium difficulty.
+2. Only 8 problems. updown, mux4 and edge_detect were added to fill the middle; their difficulty is not measured yet.
 3. Generated code runs directly on the laptop, not in a container.
 4. Hosted models (`--api openai`) have only been tested against a fake server.
 
-**Roadmap:** pilot `benchmark.py` at n=5, grow to 15 or more problems with more of medium difficulty (up/down counter, mux, edge detector, debouncer, FIFO), run qwen3.5:9b at n=20, add a second and third model, then run VerilogEval v2 for comparison with published work. Later experiments: a short plan before coding, clearer error messages, Verilator lint as feedback.
+**Roadmap:** pilot `benchmark.py` at n=5, grow to 15 or more problems with more of medium difficulty (debouncer, FIFO, arbiter), run qwen3.5:9b at n=20, add a second and third model, then run VerilogEval v2 for comparison with published work. Later experiments: a short plan before coding, clearer error messages, Verilator lint as feedback.
 
 ## Working on this repo
 

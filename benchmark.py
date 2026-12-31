@@ -32,6 +32,16 @@ PROBLEMS = {
     "counter_en": ("counter_en.v", "tb_counter_en.v",
         "On each rising edge of clk, the output increments by 1 if en is 1 and holds "
         "its value if en is 0. It wraps from 15 to 0.\n{reset} Reset has priority over en."),
+    "updown": ("updown.v", "tb_updown.v",
+        "4-bit up/down counter. On each rising edge of clk, q increments by 1 if up is 1 and "
+        "decrements by 1 if up is 0. It wraps from 15 to 0 and from 0 to 15.\n{reset}"),
+    "mux4": ("mux4.v", "tb_mux4.v",
+        "4-to-1 multiplexer with no clock. y equals a when sel is 0, b when sel is 1, c when "
+        "sel is 2 and d when sel is 3. y updates whenever any input changes."),
+    "edge_detect": ("edge_detect.v", "tb_edge_detect.v",
+        "Rising edge detector. Each rising edge of clk samples in. Right after each rising "
+        "edge of clk, pulse is 1 if the newest sample is 1 and the sample before it was 0, "
+        "and 0 otherwise. The first sample after reset is compared with 0.\n{reset}"),
     "shift_reg": ("shift_reg.v", "tb_shift_reg.v",
         "4-bit shift register. On each rising edge of clk, all bits move one position "
         "left (toward the MSB) and in becomes the new bit 0.\n{reset}"),
@@ -49,9 +59,11 @@ PROBLEMS = {
         "not change after that until the next message, even if in changes.\n{reset}"),
 }
 
-PROMPT = """Write a Verilog module with this exact interface:
+PROMPT = """Write a Verilog module with this exact name and these exact ports:
 
 {header}
+
+You may declare any output as wire or reg, whichever your code needs.
 
 Behavior: {behavior}
 
@@ -59,9 +71,9 @@ Output only the Verilog code. Do not include a testbench."""
 
 FIX = {
     "feedback": "That failed. Simulator output:\n\n{out}\n\n"
-                "Fix the module. Keep the same interface. Output only Verilog code.",
+                "Fix the module. Keep the same name and ports. Output only Verilog code.",
     "code": "That code is wrong. "
-            "Fix the module. Keep the same interface. Output only Verilog code.",
+            "Fix the module. Keep the same name and ports. Output only Verilog code.",
 }
 
 
@@ -117,6 +129,8 @@ def shorten(out, first=10):
 def build_prompt(design, behavior):
     m = re.search(r"^\s*module\b.*?\);", pathlib.Path(design).read_text(), re.S | re.M)
     header = re.sub(r"\s*//[^\n]*", "", m.group(0)).strip() if m else ""
+    if header and "{reset}" not in behavior:   # no clock, so nothing to reset
+        return PROMPT.format(header=header, behavior=behavior)
     r = re.search(r"\b(\w*(?:rst|reset)\w*)\b", header, re.I)
     if not r:
         sys.exit(f"Could not read the module header and reset port in {design}")
