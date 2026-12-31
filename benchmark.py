@@ -7,6 +7,9 @@ Stage B  From each failed answer, try again three ways:     -> repair@k
            feedback  sees its old code and the simulator output
            code      sees its old code, told only that it is wrong
            blind     sees only the original question
+           verilator same as feedback, but compile errors come from Verilator, whose
+                     syntax errors are clearer. Falls back to Icarus if Verilator
+                     reports nothing. Optional; needs: brew install verilator
 
 Examples:
   python benchmark.py --n 1 --only seq101        quick check
@@ -19,7 +22,7 @@ import argparse, csv, datetime, hashlib, json, os, pathlib, re, subprocess, sys,
 from math import comb
 import requests
 
-ARMS = ("feedback", "code", "blind")
+ARMS = ("feedback", "code", "blind", "verilator")
 
 # name: (known-good design, testbench, behavior)
 # The model sees the interface from the known-good design, never its body.
@@ -62,6 +65,9 @@ FIX = {
 }
 
 
+FIX["verilator"] = FIX["feedback"]   # same wording, so only the error text differs
+
+
 # ---------- statistics ----------
 
 def pass_at_k(n, c, k):
@@ -90,6 +96,16 @@ def simulate(design, testbench, out_file):
     out = r.stdout.strip()
     ok = "PASS" in out and "FAIL" not in out and "MISMATCH" not in out
     return ("PASS" if ok else "WRONG"), out
+
+
+def verilator_errors(design):
+    """Verilator's errors for a design, or None if it finds none. Never used for grading."""
+    try:
+        r = subprocess.run(["verilator", "--lint-only", "-Wno-lint", "-Wno-style", "-Wno-fatal",
+                            str(design)], capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        return None
+    return "COMPILE ERROR:\n" + r.stderr.strip() if "%Error" in r.stderr else None
 
 
 def shorten(out, first=10):
@@ -278,7 +294,7 @@ def main():
     p.add_argument("--n", type=int, default=5, help="independent answers per problem")
     p.add_argument("--attempts", type=int, default=3, help="total tries, the k in pass@k")
     p.add_argument("--only", nargs="+", choices=PROBLEMS)
-    p.add_argument("--arms", nargs="*", choices=ARMS, default=list(ARMS))
+    p.add_argument("--arms", nargs="*", choices=ARMS, default=["feedback", "code", "blind"])
     p.add_argument("--history", choices=("latest", "full"), default="latest",
                    help="retries see only the latest code, or every earlier try")
     p.add_argument("--model", default="qwen3.5:9b")
@@ -313,6 +329,9 @@ def main():
         folder = pathlib.Path("runs") / datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
         folder.mkdir(parents=True)
 
+    if "verilator" in cfg["arms"] and not command("verilator", "--version"):
+        sys.exit("The verilator arm needs Verilator. Install it with: brew install verilator")
+
     # Check the judge before judging the model.
     prompts, hashes = {}, {}
     for name in names:
@@ -334,6 +353,7 @@ def main():
             "started": datetime.datetime.now().isoformat(timespec="seconds"),
             "model_details": model_details(cfg), "git_commit": command("git", "rev-parse", "HEAD"),
             "uncommitted_changes": bool(command("git", "status", "--porcelain", "--untracked-files=no")),
+            "verilator": command("verilator", "--version"),
             "iverilog": command("iverilog", "-V").split("\n")[0],
             "ollama": command("ollama", "--version")}, indent=2) + "\n")
     print(f"Known-good designs all pass. Run {folder.name}. "
@@ -349,15 +369,19 @@ def main():
             if first[0] in ("PASS", "CUTOFF"):   # a cutoff has no finished code to repair
                 continue
             for arm in cfg["arms"]:
-                history, (_, code, out) = [], first
+                history, (result, code, out) = [], first
+                last_file = folder / f"{name}_s{s}_fresh_1.v"
                 for number in range(2, cfg["attempts"] + 1):
                     messages = [question]
+                    if arm == "verilator" and result == "COMPILE":
+                        out = verilator_errors(last_file) or out
                     if arm != "blind":
                         turn = [{"role": "assistant", "content": f"```verilog\n{code}```"},
                                 {"role": "user", "content": FIX[arm].format(out=shorten(out))}]
                         history = history + turn if cfg["history"] == "full" else turn
                         messages += history
                     result, code, out = run.attempt(name, s, arm, number, messages)
+                    last_file = folder / f"{name}_s{s}_{arm}_{number}.v"
                     if result in ("PASS", "CUTOFF"):
                         break
     report(run, names)

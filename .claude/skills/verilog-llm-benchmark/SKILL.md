@@ -55,6 +55,9 @@ Example: 8 of 20 pass, so pass@1 = 40% and pass@3 = 81%. Do not use 1-(1-p)^3 wi
 | blind | yes | no | no |
 | code-only | yes | yes, told only that it is wrong | no |
 | feedback | yes | yes | yes |
+| verilator (optional) | yes | yes | yes, but compile errors come from Verilator |
+
+The verilator arm uses the same wording as feedback and is still graded by Icarus, so the only difference is how clear the compile error is. When Verilator reports no error, which happened in 24 of 88 past compile failures (mostly assigning a wire in `always`), the Icarus message is used instead.
 
 feedback vs blind asks whether repair beats retrying. feedback vs code-only isolates the error message. Without code-only, a gain cannot be credited to the simulator.
 
@@ -146,8 +149,9 @@ Pilot data only: `qwen3.5:9b`, thinking off, temperature 0.6, 5 trials.
 | counter_en | 5/5 | 5/5 | 5/5 | 3 |
 | shift_reg | 0/5 | 4/5 | 0/5 | 3 |
 | serial_rx | 0/5 | 3/5 | 0/5 | 5 |
+| seq101 | 0/5 | 0/5 | 1/5 | 5 |
 
-seq101 (101 detector) has been added; no result recorded yet. Check `bench_results.csv` and `runs/*/summary.md` for anything newer.
+On seq101, feedback got stuck repeating a compile error (one trial of five ever compiled) while blind retries compiled in all five. Working theory: specific errors help, vague ones like `syntax error` can trap the model. Check `bench_results.csv` and `runs/*/summary.md` for anything newer.
 
 **Scripts.** `benchmark.py` implements this protocol: fixed n fresh samples, then the feedback, code and blind arms. It saves settings, model digest, git commit, tokens and a summary in `runs/<id>/`, and can `--resume`. `bench1.py` is the older pilot script, kept as a record; to reproduce the pilot, check out commit `c3609d5`, since a testbench message changed later. It cannot measure pass@3. `agent.py` is the original one-problem demo.
 
