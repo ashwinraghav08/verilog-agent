@@ -1,0 +1,59 @@
+{
+  "config": {
+    "api": "ollama",
+    "url": "http://localhost:11434",
+    "model": "qwen3.5:9b",
+    "think": false,
+    "temp": 0.8,
+    "top_p": 0.95,
+    "max_tokens": 4096,
+    "seed": 1,
+    "n": 5,
+    "attempts": 3,
+    "arms": [
+      "feedback",
+      "verilator",
+      "code"
+    ],
+    "history": "latest"
+  },
+  "problems": [
+    "counter",
+    "counter_en",
+    "shift_reg",
+    "seq101",
+    "serial_rx"
+  ],
+  "problem_hashes": {
+    "counter": "ae2c77ff1b03",
+    "counter_en": "16386fd3d19a",
+    "shift_reg": "e62b0668fd3b",
+    "seq101": "e02fa9cc670f",
+    "serial_rx": "cc20433c17bd"
+  },
+  "prompts": {
+    "counter": "Write a Verilog module with this exact interface:\n\nmodule four_bit_counter (\n    input  wire clk,\n    input  wire rst,\n    output reg [3:0] q_out\n);\n\nBehavior: On each rising edge of clk, the output increments by 1, wrapping from 15 to 0.\nWhen rst is 1, the module resets to 0 on the next rising edge of clk (synchronous reset).\n\nOutput only the Verilog code. Do not include a testbench.",
+    "counter_en": "Write a Verilog module with this exact interface:\n\nmodule counter_en (\n    input  wire clk,\n    input  wire rst,\n    input  wire en,\n    output reg  [3:0] q\n);\n\nBehavior: On each rising edge of clk, the output increments by 1 if en is 1 and holds its value if en is 0. It wraps from 15 to 0.\nWhen rst is 1, the module resets to 0 on the next rising edge of clk (synchronous reset). Reset has priority over en.\n\nOutput only the Verilog code. Do not include a testbench.",
+    "shift_reg": "Write a Verilog module with this exact interface:\n\nmodule shift_reg (\n  input  wire       clk,\n  input  wire       rst_n,\n  input  wire       in,\n  output reg  [3:0] q\n);\n\nBehavior: 4-bit shift register. On each rising edge of clk, all bits move one position left (toward the MSB) and in becomes the new bit 0.\nWhen rst_n is 0, the module resets to 0 on the next rising edge of clk (synchronous reset).\n\nOutput only the Verilog code. Do not include a testbench.",
+    "seq101": "Write a Verilog module with this exact interface:\n\nmodule seq101 (\n  input  wire clk,\n  input  wire rst_n,\n  input  wire in,\n  output wire found\n);\n\nBehavior: Detects the bit pattern 1, 0, 1. Each rising edge of clk samples one bit from in. Right after each rising edge, found is 1 if the last three sampled bits, oldest to newest, were 1, 0, 1, and 0 otherwise. Overlapping matches count, so 1, 0, 1, 0, 1 has two matches.\nWhen rst_n is 0, the module resets to 0 on the next rising edge of clk (synchronous reset). Bits sampled before or during reset do not count.\n\nOutput only the Verilog code. Do not include a testbench.",
+    "serial_rx": "Write a Verilog module with this exact interface:\n\nmodule serial_rx (\n  input  wire       clk,\n  input  wire       rst_n,\n  input  wire       start,\n  input  wire       in,\n  output reg  [3:0] data,\n  output wire       done\n);\n\nBehavior: 4-bit serial receiver. While idle, if start is 1 on a rising edge of clk, a message begins. The next 4 rising edges each sample one bit from in, most significant bit first. done is 0 until the 4th bit is sampled, goes to 1 right after that edge, stays 1 for exactly one clock cycle, then returns to 0 and the module is idle again. When done is 1, data holds the 4 received bits. data must not change after that until the next message, even if in changes.\nWhen rst_n is 0, the module resets to 0 on the next rising edge of clk (synchronous reset).\n\nOutput only the Verilog code. Do not include a testbench."
+  },
+  "started": "2026-12-30T17:44:41",
+  "model_details": {
+    "digest": "d63f830f28d515fefea546f213fca7a75e9dd5176ef51a6deabc952d1c99a911",
+    "details": {
+      "parent_model": "",
+      "format": "safetensors",
+      "family": "",
+      "families": null,
+      "parameter_size": "",
+      "quantization_level": "",
+      "runner": "mlx"
+    }
+  },
+  "git_commit": "1f3dfb2386c3f27836cb9bdfa675d07045d5f7f9",
+  "uncommitted_changes": true,
+  "verilator": "Verilator 5.054 2026-11-01 rev vUNKNOWN-built20261101",
+  "iverilog": "Icarus Verilog version 13.0 (stable) (v13_0)",
+  "ollama": "ollama version is 0.40.23"
+}
