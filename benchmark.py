@@ -42,6 +42,22 @@ PROBLEMS = {
         "Rising edge detector. Each rising edge of clk samples in. Right after each rising "
         "edge of clk, pulse is 1 if the newest sample is 1 and the sample before it was 0, "
         "and 0 otherwise. The first sample after reset is compared with 0.\n{reset}"),
+    "counter10": ("counter10.v", "tb_counter10.v",
+        "Decimal counter. On each rising edge of clk, q increments by 1, going from 9 back "
+        "to 0.\n{reset}"),
+    "parity": ("parity.v", "tb_parity.v",
+        "Running parity. Each rising edge of clk samples one bit from in. Right after each "
+        "rising edge, odd is 1 if the number of 1s sampled since reset is odd, and 0 if it "
+        "is even.\n{reset}"),
+    "stretch": ("stretch.v", "tb_stretch.v",
+        "Pulse stretcher. Each rising edge of clk samples in. Right after each rising edge, "
+        "out is 1 if in was 1 at that edge or at either of the two edges before it, and 0 "
+        "otherwise. So a single 1 on in keeps out at 1 for three clock cycles.\n{reset} "
+        "Samples taken before or during reset do not count."),
+    "shift_load": ("shift_load.v", "tb_shift_load.v",
+        "4-bit shift register with parallel load. On each rising edge of clk, if load is 1, q "
+        "takes the value of d. Otherwise all bits move one position left (toward the MSB) and "
+        "in becomes the new bit 0.\n{reset} Reset has priority over load."),
     "shift_reg": ("shift_reg.v", "tb_shift_reg.v",
         "4-bit shift register. On each rising edge of clk, all bits move one position "
         "left (toward the MSB) and in becomes the new bit 0.\n{reset}"),
@@ -50,6 +66,11 @@ PROBLEMS = {
         "Right after each rising edge, found is 1 if the last three sampled bits, oldest to "
         "newest, were 1, 0, 1, and 0 otherwise. Overlapping matches count, so 1, 0, 1, 0, 1 "
         "has two matches.\n{reset} Bits sampled before or during reset do not count."),
+    "seq110": ("seq110.v", "tb_seq110.v",
+        "Detects the bit pattern 1, 1, 0. Each rising edge of clk samples one bit from in. "
+        "Right after each rising edge, found is 1 if the last three sampled bits, oldest to "
+        "newest, were 1, 1, 0, and 0 otherwise.\n{reset} Bits sampled before or during reset "
+        "do not count."),
     "serial_rx": ("serial_rx.v", "tb_serial_rx.v",
         "4-bit serial receiver. While idle, if start is 1 on a rising edge of clk, a "
         "message begins. The next 4 rising edges each sample one bit from in, most "
@@ -63,7 +84,7 @@ PROMPT = """Write a Verilog module with this exact name and these exact ports:
 
 {header}
 
-You may declare any output as wire or reg, whichever your code needs.
+Declare each output as wire or reg, whichever your code needs.
 
 Behavior: {behavior}
 
@@ -98,7 +119,7 @@ def paired_p(only_a, only_b):
 def simulate(design, testbench, out_file):
     """Returns (result, output). result is PASS, WRONG, COMPILE or TIMEOUT."""
     try:
-        c = subprocess.run(["iverilog", "-o", str(out_file), str(design), testbench],
+        c = subprocess.run(["iverilog", "-g2012", "-o", str(out_file), str(design), testbench],
                            capture_output=True, text=True, timeout=30)
         if c.returncode != 0:
             return "COMPILE", "COMPILE ERROR:\n" + c.stderr.strip()
@@ -129,6 +150,7 @@ def shorten(out, first=10):
 def build_prompt(design, behavior):
     m = re.search(r"^\s*module\b.*?\);", pathlib.Path(design).read_text(), re.S | re.M)
     header = re.sub(r"\s*//[^\n]*", "", m.group(0)).strip() if m else ""
+    header = re.sub(r"\boutput\s+(?:wire|reg)\b", "output", header)   # the model must choose
     if header and "{reset}" not in behavior:   # no clock, so nothing to reset
         return PROMPT.format(header=header, behavior=behavior)
     r = re.search(r"\b(\w*(?:rst|reset)\w*)\b", header, re.I)

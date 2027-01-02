@@ -41,6 +41,20 @@ What I take from it so far:
 - **The error message may not be the main reason.** Only saying "that code is wrong" fixed 5 of 15. The gap between 7 and 5 is well within chance.
 - **Clearer compile errors did not help here.** I expected Verilator's messages to beat Icarus's. They tied, 7 to 7.
 
+### Second pilot
+
+Same settings, 8 problems, and a prompt that allowed `wire` or `reg` outputs. Raw data: [`runs/20261231-142955`](runs/20261231-142955).
+
+| Problem | pass@1 | repair@3 `feedback` | repair@3 `verilator` | repair@3 `code` |
+|---|---|---|---|---|
+| Two counters, up/down counter, 4:1 mux | 5/5 each | 5/5 each | 5/5 each | 5/5 each |
+| Shift register | 2/5 | 4/5 | 5/5 | 5/5 |
+| Edge detector | 0/5 | 4/5 | 5/5 | 3/5 |
+| `101` sequence detector | 0/5 | 1/5 | 1/5 | 2/5 |
+| Serial receiver | 0/5 | 0/5 | 0/5 | 0/5 |
+
+Of the 17 failures that were retried, `feedback` fixed 7, `verilator` 9 and `code` 8. Again no clear difference: being told only that the code is wrong did about as well as seeing the error.
+
 These numbers are too small to be conclusions. They decide what to test next.
 
 ### Example: one bug, one fix
@@ -68,7 +82,10 @@ q <= {q[2:0], in};   // after feedback
 Reading the failures showed that some were caused by the test, not the model:
 
 - **Token limit.** With thinking on, the model spent all 10,000 tokens reasoning and returned no code, which was logged as a compile error. These are now labelled `CUTOFF`.
-- **Unfair prompt.** The prompt fixed outputs as `wire` and said to keep the interface. 31 of 40 compile failures in the pilot assigned a `wire` inside an `always` block. The prompt now allows `wire` or `reg`, so newer runs should not be mixed with the table above.
+- **Unfair prompt.** The prompt fixed outputs as `wire` and said to keep the interface. 31 of 40 compile failures in the pilot assigned a `wire` inside an `always` block. Allowing `wire` or `reg` in words did not help, because the model kept copying `output wire` from the prompt. Newer runs leave the type out, so the model has to choose.
+- **Old language rules.** Icarus was run with its default language version, which rejected 5 answers in the second pilot that are legal SystemVerilog. Regrading with `-g2012` changed those from compile errors to wrong answers and changed no passes. Newer runs use `-g2012`.
+
+Because of these changes, runs should not be mixed across versions of the prompt.
 
 ## Run it
 
@@ -87,22 +104,21 @@ Each run saves its settings, every generated file, a log of all attempts and a s
 
 ## Problems
 
-counter, counter with enable, up/down counter, 4:1 mux, edge detector, shift register, `101` sequence detector, 4-bit serial receiver.
+Counter, counter with enable, up/down counter, 4:1 mux, mod-10 counter, running parity, edge detector, pulse stretcher, shift register, shift register with load, `101` and `110` sequence detectors, 4-bit serial receiver.
 
 Each has a known-good design and a testbench that works out the expected answer a different way from the design. Each testbench was also checked against deliberately broken designs. Testbenches compare with `!==`, so unknown (`x`) outputs fail.
 
 ## Limits
 
-- Five trials per problem and only eight small problems, so nothing here generalizes to Verilog as a whole.
+- Five trials per problem and only a handful of small problems, so nothing here generalizes to Verilog as a whole.
 - PASS means no bug that the testbench looks for. The testbenches do not catch asynchronous reset, even though the prompts ask for synchronous.
 - The problems are common textbook circuits, so the model has probably seen similar code in training.
 
 ## Next
 
-1. Pilot the three new problems with the corrected prompt
-2. Run 20 fresh answers per problem
-3. Grow to 15 or more problems
-4. Repeat with other models, and run VerilogEval for comparison with published work
+1. Run 20 fresh answers on all 13 problems
+2. Test whether more tries or a short plan helps on the serial receiver
+3. Repeat with other models, and run VerilogEval for comparison with published work
 
 ## Repo guide
 
